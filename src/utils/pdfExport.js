@@ -484,7 +484,26 @@ export async function exportStoreComparisonPanelPDF({
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(148, 163, 184);
-  doc.text(`Período Base: ${periodA}  vs  Período Actual: ${periodB} | Filtros: Canal [${selectedCanal}] - Sucursal [${selectedStore}]`, titleX, 52);
+  const canalLabel = selectedCanal === 'ALL' ? 'Todos' : selectedCanal;
+  const storeLabel = selectedStore === 'ALL' ? 'Todas' : selectedStore;
+  doc.text(`Período Base: ${periodA}  vs  Período Actual: ${periodB} | Filtros: Canal [${canalLabel}] - Sucursal [${storeLabel}]`, titleX, 52);
+
+  // Safely parse executive summary metrics (handles both numbers and stringified numbers)
+  const totOrdersA = Number(comparisonSummary.totOrdersA) || 0;
+  const totOrdersB = Number(comparisonSummary.totOrdersB) || 0;
+  const diffOrders = Number(comparisonSummary.ordersDelta ?? comparisonSummary.diffOrders ?? (totOrdersB - totOrdersA)) || 0;
+  const pctOrders = Number(comparisonSummary.ordersDeltaPct ?? comparisonSummary.pctOrders ?? (totOrdersA > 0 ? (diffOrders / totOrdersA) * 100 : 0)) || 0;
+
+  const demPctA = Number(comparisonSummary.demPctA) || 0;
+  const demPctB = Number(comparisonSummary.demPctB) || 0;
+  const diffDemPct = Number(comparisonSummary.diffDemPct ?? (demPctB - demPctA)) || 0;
+
+  const recPctA = Number(comparisonSummary.recPctA) || 0;
+  const recPctB = Number(comparisonSummary.recPctB) || 0;
+  const diffRecPct = Number(comparisonSummary.diffRecPct ?? (recPctB - recPctA)) || 0;
+
+  const totRecCostoA = Number(comparisonSummary.totRecCostoA) || 0;
+  const totRecCostoB = Number(comparisonSummary.totRecCostoB) || 0;
 
   // Executive summary cards banner
   const startY = 88;
@@ -499,59 +518,76 @@ export async function exportStoreComparisonPanelPDF({
 
   const colW = (pageWidth - margin * 2) / 4;
   // Card 1
-  doc.text(`Volumen Pedidos: ${comparisonSummary.totOrdersB?.toLocaleString('es-AR') || 0}`, margin + 12, startY + 18);
+  doc.text(`Volumen Pedidos: ${totOrdersB.toLocaleString('es-AR')}`, margin + 12, startY + 18);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(100, 116, 139);
-  doc.text(`Base: ${comparisonSummary.totOrdersA?.toLocaleString('es-AR') || 0} (${comparisonSummary.diffOrders >= 0 ? '+' : ''}${comparisonSummary.pctOrders?.toFixed(1) || 0}%)`, margin + 12, startY + 32);
+  doc.text(`Base: ${totOrdersA.toLocaleString('es-AR')} (${diffOrders >= 0 ? '+' : ''}${pctOrders.toFixed(1)}%)`, margin + 12, startY + 32);
 
   // Card 2
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(15, 23, 42);
-  doc.text(`Demoras Promedio: ${comparisonSummary.demPctB?.toFixed(2) || 0}%`, margin + colW + 12, startY + 18);
+  doc.text(`Demoras Promedio: ${demPctB.toFixed(2)}%`, margin + colW + 12, startY + 18);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(100, 116, 139);
-  doc.text(`Base: ${comparisonSummary.demPctA?.toFixed(2) || 0}% (${comparisonSummary.diffDemPct <= 0 ? 'Mejoró ' : 'Subió '}${comparisonSummary.diffDemPct?.toFixed(2) || 0} pp)`, margin + colW + 12, startY + 32);
+  doc.text(`Base: ${demPctA.toFixed(2)}% (${diffDemPct <= 0 ? 'Mejoró ' : 'Subió '}${Math.abs(diffDemPct).toFixed(2)} pp)`, margin + colW + 12, startY + 32);
 
   // Card 3
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(15, 23, 42);
-  doc.text(`Tasa Reclamos: ${comparisonSummary.recPctB?.toFixed(2) || 0}%`, margin + colW * 2 + 12, startY + 18);
+  doc.text(`Tasa Reclamos: ${recPctB.toFixed(2)}%`, margin + colW * 2 + 12, startY + 18);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(100, 116, 139);
-  doc.text(`Base: ${comparisonSummary.recPctA?.toFixed(2) || 0}% (${comparisonSummary.diffRecPct <= 0 ? 'Mejoró ' : 'Aumentó '}${comparisonSummary.diffRecPct?.toFixed(2) || 0} pp)`, margin + colW * 2 + 12, startY + 32);
+  doc.text(`Base: ${recPctA.toFixed(2)}% (${diffRecPct <= 0 ? 'Mejoró ' : 'Aumentó '}${Math.abs(diffRecPct).toFixed(2)} pp)`, margin + colW * 2 + 12, startY + 32);
 
   // Card 4
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(15, 23, 42);
-  doc.text(`Costo Reclamos: $ ${Math.round(comparisonSummary.totRecCostoB || 0).toLocaleString('es-AR')}`, margin + colW * 3 + 12, startY + 18);
+  doc.text(`Costo Reclamos: $ ${Math.round(totRecCostoB).toLocaleString('es-AR')}`, margin + colW * 3 + 12, startY + 18);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(100, 116, 139);
-  doc.text(`Base: $ ${Math.round(comparisonSummary.totRecCostoA || 0).toLocaleString('es-AR')}`, margin + colW * 3 + 12, startY + 32);
+  doc.text(`Base: $ ${Math.round(totRecCostoA).toLocaleString('es-AR')}`, margin + colW * 3 + 12, startY + 32);
 
   // Table rows
-  const tableData = storeComparisons.map((sc, idx) => [
-    idx + 1,
-    sc.canal,
-    sc.tienda,
-    sc.ordersA.toLocaleString('es-AR'),
-    sc.ordersB.toLocaleString('es-AR'),
-    `${sc.ordersDiff >= 0 ? '+' : ''}${sc.ordersDiff.toLocaleString('es-AR')}`,
-    `${sc.demPctA.toFixed(1)}%`,
-    `${sc.demPctB.toFixed(1)}%`,
-    `${sc.demDiff >= 0 ? '+' : ''}${sc.demDiff.toFixed(2)} pp`,
-    `${sc.recPctA.toFixed(1)}%`,
-    `${sc.recPctB.toFixed(1)}%`,
-    `${sc.recDiff >= 0 ? '+' : ''}${sc.recDiff.toFixed(2)} pp`,
-    `${sc.dispA.toFixed(1)}%`,
-    `${sc.dispB.toFixed(1)}%`
-  ]);
+  const tableData = storeComparisons.map((sc, idx) => {
+    const ordersA = Number(sc.rA?.confirmadas ?? sc.ordersA) || 0;
+    const ordersB = Number(sc.rB?.confirmadas ?? sc.ordersB) || 0;
+    const ordersDiff = Number(sc.ordersDiff ?? (ordersB - ordersA)) || 0;
+
+    const scDemPctA = Number(sc.rA?.demorasPct ?? sc.demPctA) || 0;
+    const scDemPctB = Number(sc.rB?.demorasPct ?? sc.demPctB) || 0;
+    const scDemDiff = Number(sc.demDiff ?? (scDemPctB - scDemPctA)) || 0;
+
+    const scRecPctA = Number(sc.rA?.reclamosPct ?? sc.recPctA) || 0;
+    const scRecPctB = Number(sc.rB?.reclamosPct ?? sc.recPctB) || 0;
+    const scRecDiff = Number(sc.recDiff ?? (scRecPctB - scRecPctA)) || 0;
+
+    const scDispA = Number(sc.rA?.disponibilidad ?? sc.dispA) || 0;
+    const scDispB = Number(sc.rB?.disponibilidad ?? sc.dispB) || 0;
+
+    return [
+      idx + 1,
+      sc.canal || '',
+      sc.tienda || '',
+      ordersA.toLocaleString('es-AR'),
+      ordersB.toLocaleString('es-AR'),
+      `${ordersDiff >= 0 ? '+' : ''}${ordersDiff.toLocaleString('es-AR')}`,
+      `${scDemPctA.toFixed(1)}%`,
+      `${scDemPctB.toFixed(1)}%`,
+      `${scDemDiff >= 0 ? '+' : ''}${scDemDiff.toFixed(2)} pp`,
+      `${scRecPctA.toFixed(1)}%`,
+      `${scRecPctB.toFixed(1)}%`,
+      `${scRecDiff >= 0 ? '+' : ''}${scRecDiff.toFixed(2)} pp`,
+      `${scDispA.toFixed(1)}%`,
+      `${scDispB.toFixed(1)}%`
+    ];
+  });
 
   autoTable(doc, {
     startY: startY + 54,
@@ -627,7 +663,9 @@ export async function exportStoreComparisonPanelPDF({
     doc.text(`Página ${i} de ${totalPages}`, pageWidth - margin, pageHeight - 14, { align: 'right' });
   }
 
-  doc.save(`Comparativa_${periodA.replace(/\s+/g, '_')}_vs_${periodB.replace(/\s+/g, '_')}.pdf`);
+  const safeA = String(periodA || 'Base').replace(/[^a-zA-Z0-9_-]+/g, '_');
+  const safeB = String(periodB || 'Actual').replace(/[^a-zA-Z0-9_-]+/g, '_');
+  doc.save(`Comparativa_${safeA}_vs_${safeB}.pdf`);
 }
 
 /**
