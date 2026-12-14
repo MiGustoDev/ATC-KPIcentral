@@ -325,7 +325,11 @@ export function StoreComparisonPanel({
       });
     });
 
-    return results.sort((a, b) => b.rB.confirmadas - a.rB.confirmadas);
+    return results.sort((a, b) => {
+      const storeCmp = a.tienda.localeCompare(b.tienda, 'es', { sensitivity: 'base' });
+      if (storeCmp !== 0) return storeCmp;
+      return a.canal.localeCompare(b.canal, 'es', { sensitivity: 'base' });
+    });
   }, [periodA, periodB, datasets, selectedCanal, selectedStore, selectedSup, searchQuery, filterEvolution, storeMap, supervisorMap]);
 
   // Overall comparison aggregates

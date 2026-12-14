@@ -53,8 +53,8 @@ export function OperationalDashboard({
   const [selectedCanal, setSelectedCanal] = useState('ALL');
   const [selectedSup, setSelectedSup] = useState('ALL');
   const [searchTerm, setSearchTerm] = useState('');
-  const [sortField, setSortField] = useState('confirmadas');
-  const [sortAsc, setSortAsc] = useState(false);
+  const [sortField, setSortField] = useState('tienda');
+  const [sortAsc, setSortAsc] = useState(true);
   const [activeTab, setActiveTab] = useState('central'); // 'central' | 'table' | 'grouped' | 'charts' | 'storeComparison' | 'comparison'
   const [filterOnlyCritical, setFilterOnlyCritical] = useState(false);
 
@@ -220,8 +220,10 @@ export function OperationalDashboard({
     return [...list].sort((a, b) => {
       let valA = a[sortField];
       let valB = b[sortField];
-      if (typeof valA === 'string') {
-        return sortAsc ? valA.localeCompare(valB) : valB.localeCompare(valA);
+      if (typeof valA === 'string' && typeof valB === 'string') {
+        const cmp = valA.localeCompare(valB, 'es', { sensitivity: 'base' });
+        if (cmp !== 0) return sortAsc ? cmp : -cmp;
+        return (a.canal || '').localeCompare(b.canal || '', 'es', { sensitivity: 'base' });
       }
       return sortAsc ? (valA || 0) - (valB || 0) : (valB || 0) - (valA || 0);
     });
@@ -537,7 +539,11 @@ export function OperationalDashboard({
       });
     });
 
-    return Array.from(map.values()).sort((a, b) => a.tienda.localeCompare(b.tienda));
+    return Array.from(map.values()).sort((a, b) => {
+      const storeCmp = a.tienda.localeCompare(b.tienda, 'es', { sensitivity: 'base' });
+      if (storeCmp !== 0) return storeCmp;
+      return a.canal.localeCompare(b.canal, 'es', { sensitivity: 'base' });
+    });
   }, [activePeriods, datasets, selectedCanal, selectedSup, searchTerm, storeMap, supervisorMap]);
 
   const handleSort = (field) => {
@@ -545,7 +551,7 @@ export function OperationalDashboard({
       setSortAsc(!sortAsc);
     } else {
       setSortField(field);
-      setSortAsc(false);
+      setSortAsc(field === 'tienda' || field === 'canal');
     }
   };
 
@@ -1437,7 +1443,9 @@ export function OperationalDashboard({
                 uniqueStoresMap[name].orders += r.confirmadas || 0;
                 uniqueStoresMap[name].channels += 1;
               });
-              const storeList = Object.values(uniqueStoresMap).sort((a, b) => b.orders - a.orders);
+              const storeList = Object.values(uniqueStoresMap).sort((a, b) =>
+                a.name.localeCompare(b.name, 'es', { sensitivity: 'base' })
+              );
 
               return (
                 <div

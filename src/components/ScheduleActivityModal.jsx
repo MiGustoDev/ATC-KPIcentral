@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
   X, Calendar, Clock, ChevronDown, Check, Search, 
   Tag, CalendarDays, Store, Smartphone, AlertCircle
@@ -526,9 +526,12 @@ export function ScheduleActivityModal({
     'Puerto Madero', 'Tigre', 'Villa Adelina', 'Villa Crespo', 'Villa del Parque', 'Villa Urquiza'
   ];
 
-  const availableStores = stores && stores.length > 0 
-    ? (stores.includes('Todas las sucursales') ? stores : ['Todas las sucursales', ...stores])
-    : defaultStores;
+  const availableStores = useMemo(() => {
+    const rawStores = stores && stores.length > 0 ? stores : defaultStores;
+    const sortedIndividualStores = [...new Set(rawStores.filter((s) => s !== 'Todas las sucursales'))]
+      .sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
+    return ['Todas las sucursales', ...sortedIndividualStores];
+  }, [stores]);
 
   // Auto-resize textarea
   const adjustTextareaHeight = (element) => {

@@ -143,12 +143,14 @@ export function ReviewsDashboard({ supervisors, stores, currentUser }) {
     prevScore: 4.6
   });
 
-  // Options for modal dropdowns with rich styles
+  // Options for modal dropdowns with rich styles (sorted alphabetically)
   const storeOptions = useMemo(() => {
-    return stores.map((s) => ({
-      value: s.name,
-      label: s.name
-    }));
+    return [...stores]
+      .sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }))
+      .map((s) => ({
+        value: s.name,
+        label: s.name
+      }));
   }, [stores]);
 
   const formCanalOptions = useMemo(() => {
@@ -175,7 +177,7 @@ export function ReviewsDashboard({ supervisors, stores, currentUser }) {
   // Current month items
   const monthItems = reviewsData[selectedMonth] || [];
 
-  // Filtered items
+  // Filtered items (sorted alphabetically by store name, then channel)
   const filteredItems = useMemo(() => {
     return monthItems
       .map((item, originalIndex) => ({ ...item, _originalIndex: originalIndex }))
@@ -191,6 +193,11 @@ export function ReviewsDashboard({ supervisors, stores, currentUser }) {
           }
         }
         return true;
+      })
+      .sort((a, b) => {
+        const storeCmp = a.tienda.localeCompare(b.tienda, 'es', { sensitivity: 'base' });
+        if (storeCmp !== 0) return storeCmp;
+        return (a.canal || '').localeCompare(b.canal || '', 'es', { sensitivity: 'base' });
       });
   }, [monthItems, selectedCanal, selectedSup, searchTerm, storeMap]);
 

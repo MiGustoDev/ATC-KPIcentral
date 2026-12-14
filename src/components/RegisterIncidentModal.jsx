@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
   X, Calendar, ChevronDown, Check, Search, 
   AlertCircle, ShieldAlert, ChevronLeft, ChevronRight
@@ -350,7 +350,10 @@ export function RegisterIncidentModal({
     'Puerto Madero', 'Tigre', 'Villa Adelina', 'Villa Crespo', 'Villa del Parque', 'Villa Urquiza'
   ];
 
-  const availableStores = stores && stores.length > 0 ? stores : defaultStores;
+  const availableStores = useMemo(() => {
+    const base = stores && stores.length > 0 ? stores : defaultStores;
+    return [...new Set(base)].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }));
+  }, [stores]);
 
   // Auto-resize textarea as user types newlines
   const adjustTextareaHeight = (element) => {

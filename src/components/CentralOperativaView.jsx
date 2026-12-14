@@ -889,7 +889,7 @@ export function CentralOperativaView({
         list.push({ store, zona: getStoreZone(store), issues, score: issues.length });
       }
     });
-    return list.sort((a, b) => b.score - a.score);
+    return list.sort((a, b) => b.score - a.score || a.store.localeCompare(b.store, 'es', { sensitivity: 'base' }));
   }, [visibleStores, currentStoreAppMap, filterApp]);
 
   // Incidencias: Detailed incidents list per store & canal
@@ -2140,7 +2140,7 @@ export function CentralOperativaView({
           isOpen={isIncidentModalOpen}
           onClose={() => setIsIncidentModalOpen(false)}
           onSaveIncident={handleSaveIncident}
-          stores={allStores.length > 0 ? allStores : stores.map((s) => (typeof s === 'string' ? s : s.name))}
+          stores={allStores.length > 0 ? allStores : [...stores.map((s) => (typeof s === 'string' ? s : s.name))].sort((a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' }))}
         />
       )}
 

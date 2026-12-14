@@ -305,7 +305,7 @@ export function OperationalCharts({
         recPct: st.ordenes > 0 ? Number(((st.reclamos / st.ordenes) * 100).toFixed(2)) : 0,
         canalesList: Array.from(st.canales).join(', ')
       }))
-      .sort((a, b) => b.reclamos - a.reclamos || b.recPct - a.recPct);
+      .sort((a, b) => a.tienda.localeCompare(b.tienda, 'es', { sensitivity: 'base' }));
   }, [records, storeMap, supervisorMap]);
 
   // Filtered claims search state
