@@ -11,6 +11,7 @@ export function Header({
   activeModule,
   onModuleChange,
   onOpenImport,
+  onOpenReviewsImport,
   onOpenThresholds,
   currentUser,
   onLogout,
@@ -126,15 +127,25 @@ export function Header({
             </button>
           )}
 
-          {/* Import Excel Action (Only for admins) */}
+          {/* Contextual Excel Import Action (Only for admins) */}
           {!isGuest ? (
-            <button
-              onClick={onOpenImport}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-800/90 hover:border-emerald-500/40 text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition-all duration-200 hover:-translate-y-0.5 active:scale-95 shadow-sm cursor-pointer"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              <span>Importar Excel</span>
-            </button>
+            activeModule === 'operational' ? (
+              <button
+                onClick={onOpenImport}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-800/90 hover:border-emerald-500/40 text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition-all duration-200 hover:-translate-y-0.5 active:scale-95 shadow-sm cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Importar KPIs</span>
+              </button>
+            ) : (
+              <button
+                onClick={onOpenReviewsImport}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-800/90 hover:border-amber-500/40 text-xs font-semibold text-amber-400 hover:text-amber-300 transition-all duration-200 hover:-translate-y-0.5 active:scale-95 shadow-sm cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>Importar Reseñas</span>
+              </button>
+            )
           ) : (
             <div className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-bold">
               <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />

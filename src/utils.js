@@ -27,14 +27,24 @@ export function normalizeStoreName(name) {
   if (/^(las\s+)?canitas$/i.test(clean)) return 'Las Cañitas';
   if (/^jose\s+c\.?\s*paz$/i.test(clean)) return 'José C. Paz';
   if (/^vicente\s+lopez$/i.test(clean)) return 'Vicente López';
-  if (/^(gral\.?|general)\s+pacheco$/i.test(clean)) return 'General Pacheco';
+  if (/^(?:(?:gral\.?|general)\s+)?pacheco$/i.test(clean)) return 'General Pacheco';
   if (/^(los\s+)?polvorines$/i.test(clean)) return 'Los Polvorines';
-  if (/^(ing\.?|ingeniero)\s+maschwitz$/i.test(clean)) return 'Ingeniero Maschwitz';
+  if (/^(?:(?:ing\.?|ingeniero)\s+)?maschwitz$/i.test(clean)) return 'Ingeniero Maschwitz';
   if (/^san\s+martin$/i.test(clean)) return 'San Martín';
   if (/^san\s+miguel$/i.test(clean)) return 'San Miguel';
+  if (/^san\s+fernando$/i.test(clean)) return 'San Fernando';
   if (/^muniz$/i.test(clean)) return 'Muñiz';
   if (/^martinez$/i.test(clean)) return 'Martínez';
+  if (/^ituzaingo$/i.test(clean)) return 'Ituzaingó';
+  if (/^del\s+viso$/i.test(clean)) return 'Del Viso';
+  if (/^don\s+torcuato$/i.test(clean)) return 'Don Torcuato';
+  if (/^pilar\s+centro$/i.test(clean)) return 'Pilar Centro';
+  if (/^pilar\s+derqui$/i.test(clean)) return 'Pilar Derqui';
   if (/^pilar\s+palmas$/i.test(clean)) return 'Pilar Palmas';
+  if (/^puerto\s+madero$/i.test(clean)) return 'Puerto Madero';
+  if (/^villa\s+adelina$/i.test(clean)) return 'Villa Adelina';
+  if (/^villa\s+crespo$/i.test(clean)) return 'Villa Crespo';
+  if (/^villa\s+urquiza$/i.test(clean)) return 'Villa Urquiza';
 
   return n;
 }
@@ -301,6 +311,152 @@ export async function parseUploadedExcel(file) {
         });
 
         resolve(results);
+      } catch (err) {
+        reject(err);
+      }
+    };
+    reader.onerror = (err) => reject(err);
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+/**
+ * Cleans a review score value (1-5), handling commas, typos like "3,,9", and zeros.
+ */
+export function cleanReviewScore(v) {
+  if (v === null || v === undefined || v === '' || v === '-') return 0;
+  if (typeof v === 'number') {
+    return isNaN(v) ? 0 : v;
+  }
+  let s = String(v).replace(/[★*$\s]/g, '').trim();
+  if (!s || s === '-') return 0;
+  // Collapse accidental repeated commas/dots (e.g. "3,,9" -> "3,9")
+  s = s.replace(/,+/g, ',').replace(/\.+/g, '.');
+  if (s.includes(',') && !s.includes('.')) {
+    s = s.replace(',', '.');
+  } else if (s.includes(',') && s.includes('.')) {
+    s = s.replace(',', '.');
+  }
+  const parsed = parseFloat(s);
+  return isNaN(parsed) ? 0 : parsed;
+}
+
+const MONTH_NAMES_ES = [
+  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+  'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'
+];
+
+function inferMonthLabelFromSheetName(sheetName) {
+  const clean = String(sheetName || '').trim().replace(/\s+/g, ' ');
+  const lower = cleanSearch(clean);
+  const foundMonth = MONTH_NAMES_ES.find((m) => lower.includes(m));
+  if (!foundMonth) return null;
+  const capitalized = foundMonth.charAt(0).toUpperCase() + foundMonth.slice(1);
+  const yearMatch = clean.match(/(20\d{2})/);
+  const year = yearMatch ? yearMatch[1] : String(new Date().getFullYear());
+  return `${capitalized} ${year}`;
+}
+
+/**
+ * Parses an Excel file of Reviews & Ratings with format:
+ * Sucursal | tepido | google | peya | Rappi | Mercado
+ * Supports single or multiple sheets, comma decimals, typos like "3,,9", and skips 0/empty cells.
+ */
+export async function parseUploadedReviewsExcel(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const data = new Uint8Array(e.target.result);
+        const wb = XLSX.read(data, { type: 'array' });
+        const sheets = [];
+
+        wb.SheetNames.forEach((sheetName) => {
+          const ws = wb.Sheets[sheetName];
+          const rawRows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null });
+          if (!rawRows || rawRows.length === 0) return;
+
+          // Locate header row
+          let headerIdx = -1;
+          for (let i = 0; i < Math.min(10, rawRows.length); i++) {
+            const rowStr = cleanSearch((rawRows[i] || []).join(' '));
+            const hasStore = rowStr.includes('sucursal') || rowStr.includes('tienda') || rowStr.includes('local');
+            const hasChannel =
+              rowStr.includes('tepido') ||
+              rowStr.includes('te pido') ||
+              rowStr.includes('google') ||
+              rowStr.includes('peya') ||
+              rowStr.includes('pedidos') ||
+              rowStr.includes('rappi') ||
+              rowStr.includes('mercado') ||
+              rowStr.includes('mdl');
+            if (hasStore && hasChannel) {
+              headerIdx = i;
+              break;
+            }
+          }
+
+          if (headerIdx === -1) return;
+
+          const headers = (rawRows[headerIdx] || []).map((h) => cleanSearch(String(h || '')));
+          const findCol = (pred) => headers.findIndex((h) => h && pred(h));
+
+          const colStore = findCol((h) => h.includes('sucursal') || h.includes('tienda') || h.includes('local'));
+          const channelCols = [
+            { canal: 'TePido', idx: findCol((h) => h.includes('tepido') || h.includes('te pido')) },
+            { canal: 'Google', idx: findCol((h) => h.includes('google')) },
+            { canal: 'PEYA', idx: findCol((h) => h.includes('peya') || h.includes('pedidos')) },
+            { canal: 'Rappi', idx: findCol((h) => h.includes('rappi')) },
+            { canal: 'Mercado Delivery', idx: findCol((h) => h.includes('mercado') || h.includes('mdl')) }
+          ].filter((c) => c.idx !== -1);
+
+          if (colStore === -1 || channelCols.length === 0) return;
+
+          const records = [];
+          const storeSet = new Set();
+          const channelsSet = new Set();
+
+          for (let i = headerIdx + 1; i < rawRows.length; i++) {
+            const row = rawRows[i];
+            if (!row || !row.some((c) => c !== null && c !== '')) continue;
+
+            const rawStore = String(row[colStore] || '').trim();
+            const rawLower = cleanSearch(rawStore);
+            if (!rawStore || rawLower.startsWith('total') || rawLower.startsWith('promedio')) {
+              continue;
+            }
+
+            const tienda = normalizeStoreName(rawStore);
+            storeSet.add(tienda);
+
+            channelCols.forEach(({ canal, idx }) => {
+              const score = cleanReviewScore(row[idx]);
+              if (score > 0 && score <= 5) {
+                channelsSet.add(canal);
+                records.push({
+                  tienda,
+                  canal,
+                  score: Number(score.toFixed(2)),
+                  prevScore: null,
+                  count: 0,
+                  prevCount: 0
+                });
+              }
+            });
+          }
+
+          if (records.length > 0) {
+            sheets.push({
+              sheetName: sheetName.trim(),
+              suggestedMonth: inferMonthLabelFromSheetName(sheetName),
+              records,
+              storesCount: storeSet.size,
+              channelsDetected: Array.from(channelsSet)
+            });
+          }
+        });
+
+        resolve(sheets);
       } catch (err) {
         reject(err);
       }

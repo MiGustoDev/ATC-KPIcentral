@@ -132,6 +132,7 @@ export default function App() {
 
   // Modals state
   const [isImportOpen, setIsImportOpen] = useState(false);
+  const [isReviewsImportOpen, setIsReviewsImportOpen] = useState(false);
   const [isThresholdsOpen, setIsThresholdsOpen] = useState(false);
 
   // Cloud sync state
@@ -410,6 +411,7 @@ export default function App() {
           activeModule={activeModule}
           onModuleChange={setActiveModule}
           onOpenImport={() => setIsImportOpen(true)}
+          onOpenReviewsImport={() => setIsReviewsImportOpen(true)}
           onOpenThresholds={() => setIsThresholdsOpen(true)}
           periodCount={availablePeriods.length}
           currentUser={currentUser}
@@ -452,6 +454,8 @@ export default function App() {
               supervisors={INITIAL_SUPERVISORS}
               stores={stores}
               currentUser={currentUser}
+              isImportOpen={isReviewsImportOpen}
+              onCloseImport={() => setIsReviewsImportOpen(false)}
             />
           )}
         </main>

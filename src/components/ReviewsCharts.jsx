@@ -57,9 +57,9 @@ export function ReviewsCharts({ items = [] }) {
           totalReviews: 0
         };
       }
-      map[item.tienda].scoreSum += item.score;
+      map[item.tienda].scoreSum += (item.score || 0);
       map[item.tienda].entries += 1;
-      map[item.tienda].totalReviews += item.count;
+      map[item.tienda].totalReviews += (item.count || 0);
     });
 
     return Object.values(map)

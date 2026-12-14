@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { 
   Star, TrendingUp, AlertTriangle, 
   MessageSquare, Plus, ArrowUpRight, ArrowDownRight,
@@ -11,7 +11,9 @@ import { AnimatedCounter } from './AnimatedCounter';
 import { ModalWrapper } from './ModalWrapper';
 import { CustomSelect } from './CustomSelect';
 import { ReviewsCharts } from './ReviewsCharts';
+import { ImportReviewsModal } from './ImportReviewsModal';
 import { normalizeStoreName, cleanSearch } from '../utils';
+import { fetchSettingFromCloud, saveSettingToCloud, isSupabaseConfigured } from '../supabaseClient';
 
 // Initial synthetic monthly reviews structure covering 5 channels
 export const INITIAL_REVIEWS_DATA = {
@@ -75,7 +77,13 @@ export const INITIAL_REVIEWS_DATA = {
   ]
 };
 
-export function ReviewsDashboard({ supervisors, stores, currentUser }) {
+export function ReviewsDashboard({
+  supervisors,
+  stores,
+  currentUser,
+  isImportOpen = false,
+  onCloseImport
+}) {
   const isGuest = currentUser?.role === 'guest';
   const [reviewsData, setReviewsData] = useState(() => {
     const saved = localStorage.getItem('mg_kpi_reviews_v2');
@@ -84,6 +92,31 @@ export function ReviewsDashboard({ supervisors, stores, currentUser }) {
     }
     return INITIAL_REVIEWS_DATA;
   });
+
+  // Sync reviews from cloud on mount
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let mounted = true;
+    fetchSettingFromCloud('reviews').then((cloudReviews) => {
+      if (mounted && cloudReviews && typeof cloudReviews === 'object' && Object.keys(cloudReviews).length > 0) {
+        setReviewsData(cloudReviews);
+        try {
+          localStorage.setItem('mg_kpi_reviews_v2', JSON.stringify(cloudReviews));
+        } catch (e) {}
+      }
+    });
+    return () => { mounted = false; };
+  }, []);
+
+  const persistReviewsData = (updated) => {
+    setReviewsData(updated);
+    try {
+      localStorage.setItem('mg_kpi_reviews_v2', JSON.stringify(updated));
+    } catch (e) {}
+    if (isSupabaseConfigured) {
+      saveSettingToCloud('reviews', updated);
+    }
+  };
 
   const [selectedMonth, setSelectedMonth] = useState('Octubre 2026');
   const [selectedCanal, setSelectedCanal] = useState('ALL');
@@ -161,10 +194,15 @@ export function ReviewsDashboard({ supervisors, stores, currentUser }) {
     }));
   }, []);
 
-  // Store & Sup maps
+  // Store & Sup maps with normalization
   const storeMap = useMemo(() => {
     const m = {};
-    stores.forEach((s) => (m[s.name.toLowerCase()] = s.sup));
+    stores.forEach((s) => {
+      const norm = normalizeStoreName(s.name).toLowerCase();
+      m[norm] = s.sup;
+      m[s.name.toLowerCase()] = s.sup;
+    });
+    m['pilar palmas'] = m['pilar palmas'] || 'sup_evelyn';
     return m;
   }, [stores]);
 
@@ -243,9 +281,66 @@ export function ReviewsDashboard({ supervisors, stores, currentUser }) {
       updated[selectedMonth].push(record);
     }
 
-    setReviewsData(updated);
-    localStorage.setItem('mg_kpi_reviews_v2', JSON.stringify(updated));
+    persistReviewsData(updated);
     setShowAddModal(false);
+  };
+
+  // Bulk Excel import handler (merges/upserts per tienda + canal and auto-computes prevScore from prior month)
+  const handleImportReviewsSuccess = (importedByMonth) => {
+    if (isGuest || !importedByMonth) return;
+
+    const updated = { ...reviewsData };
+    const importedMonths = Object.keys(importedByMonth);
+    const existingMonthKeys = Object.keys(updated);
+
+    importedMonths.forEach((monthKey) => {
+      const incomingList = importedByMonth[monthKey] || [];
+      const currentMonthExisting = updated[monthKey] || [];
+
+      // Determine reference previous month for variation calculation
+      const otherMonths = existingMonthKeys.filter((k) => k !== monthKey);
+      const prevMonthKey = otherMonths.length > 0 ? otherMonths[otherMonths.length - 1] : null;
+      const prevMonthList = prevMonthKey ? (updated[prevMonthKey] || []) : [];
+
+      const prevLookup = new Map();
+      prevMonthList.forEach((item) => {
+        prevLookup.set(`${normalizeStoreName(item.tienda).toLowerCase()}__${item.canal}`, item.score);
+      });
+
+      const currentExistingLookup = new Map();
+      currentMonthExisting.forEach((item) => {
+        currentExistingLookup.set(`${normalizeStoreName(item.tienda).toLowerCase()}__${item.canal}`, item);
+      });
+
+      // Merge incoming records over existing month records
+      const mergedMap = new Map();
+      currentMonthExisting.forEach((item) => {
+        const key = `${normalizeStoreName(item.tienda).toLowerCase()}__${item.canal}`;
+        mergedMap.set(key, item);
+      });
+
+      incomingList.forEach((rec) => {
+        const key = `${normalizeStoreName(rec.tienda).toLowerCase()}__${rec.canal}`;
+        const existingItem = currentExistingLookup.get(key);
+        const autoPrev = prevLookup.get(key) ?? existingItem?.prevScore ?? null;
+        mergedMap.set(key, {
+          ...rec,
+          prevScore: autoPrev,
+          count: rec.count || existingItem?.count || 0,
+          prevCount: rec.prevCount || existingItem?.prevCount || 0
+        });
+      });
+
+      updated[monthKey] = Array.from(mergedMap.values());
+      if (!existingMonthKeys.includes(monthKey)) {
+        existingMonthKeys.push(monthKey);
+      }
+    });
+
+    persistReviewsData(updated);
+    if (importedMonths.length > 0) {
+      setSelectedMonth(importedMonths[importedMonths.length - 1]);
+    }
   };
 
   return (
@@ -570,7 +665,7 @@ export function ReviewsDashboard({ supervisors, stores, currentUser }) {
                       )}
                     </td>
                     <td className="p-3.5 text-right font-bold text-slate-200">
-                      {item.count.toLocaleString('es-AR')}
+                      {item.count > 0 ? item.count.toLocaleString('es-AR') : '-'}
                     </td>
                     <td className="p-3.5 text-center font-sans">
                       {isDrop ? (
@@ -771,7 +866,7 @@ export function ReviewsDashboard({ supervisors, stores, currentUser }) {
                 ¿Deseas eliminar la calificación de <strong className="text-white">{reviewToDelete.tienda}</strong> en el canal <strong className="text-amber-400">{reviewToDelete.canal}</strong> ({selectedMonth})?
               </p>
               <div className="text-[11px] text-slate-400 font-mono-numbers pt-1">
-                Puntuación: {reviewToDelete.score.toFixed(1)} ★ | Reseñas: {reviewToDelete.count.toLocaleString('es-AR')}
+                Puntuación: {Number(reviewToDelete.score || 0).toFixed(1)} ★ | Reseñas: {(reviewToDelete.count || 0).toLocaleString('es-AR')}
               </div>
             </div>
           )}
@@ -793,8 +888,7 @@ export function ReviewsDashboard({ supervisors, stores, currentUser }) {
                     const currentMonthList = [...updated[selectedMonth]];
                     currentMonthList.splice(reviewToDelete._originalIndex, 1);
                     updated[selectedMonth] = currentMonthList;
-                    setReviewsData(updated);
-                    localStorage.setItem('mg_kpi_reviews_v2', JSON.stringify(updated));
+                    persistReviewsData(updated);
                   }
                   setReviewToDelete(null);
                 }
@@ -851,8 +945,7 @@ export function ReviewsDashboard({ supervisors, stores, currentUser }) {
                 const updated = { ...reviewsData };
                 delete updated[selectedMonth];
                 const remainingMonths = Object.keys(updated);
-                setReviewsData(updated);
-                localStorage.setItem('mg_kpi_reviews_v2', JSON.stringify(updated));
+                persistReviewsData(updated);
                 if (remainingMonths.length > 0) {
                   setSelectedMonth(remainingMonths[remainingMonths.length - 1]);
                 } else {
@@ -867,6 +960,17 @@ export function ReviewsDashboard({ supervisors, stores, currentUser }) {
           </div>
         </div>
       </ModalWrapper>
+
+      {/* Dedicated Modal: Importar Reseñas desde Excel (Admin only) */}
+      {!isGuest && (
+        <ImportReviewsModal
+          isOpen={isImportOpen}
+          onClose={() => onCloseImport && onCloseImport()}
+          onImportReviewsSuccess={handleImportReviewsSuccess}
+          existingMonths={Object.keys(reviewsData)}
+          activeMonth={selectedMonth}
+        />
+      )}
     </div>
   );
 }
