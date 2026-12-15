@@ -466,6 +466,73 @@ export async function parseUploadedReviewsExcel(file) {
   });
 }
 
+const MONTH_REGEX_LIST = [
+  { idx: 0, rx: /\b(enero|ene)\b/i },
+  { idx: 1, rx: /\b(febrero|feb)\b/i },
+  { idx: 2, rx: /\b(marzo|mar)\b/i },
+  { idx: 3, rx: /\b(abril|abr)\b/i },
+  { idx: 4, rx: /\b(mayo|may)\b/i },
+  { idx: 5, rx: /\b(junio|jun)\b/i },
+  { idx: 6, rx: /\b(julio|jul)\b/i },
+  { idx: 7, rx: /\b(agosto|agos|ago)\b/i },
+  { idx: 8, rx: /\b(septiembre|sept|sep)\b/i },
+  { idx: 9, rx: /\b(octubre|oct)\b/i },
+  { idx: 10, rx: /\b(noviembre|nov)\b/i },
+  { idx: 11, rx: /\b(diciembre|dic)\b/i }
+];
+
+/**
+ * Computes a numeric chronological key for a period label (e.g. "cierre agosto 2026", "5 al 12 de octubre").
+ * Ensures chronological sorting from oldest to newest.
+ */
+export function getPeriodChronoRank(periodName, fallbackOrder = []) {
+  const raw = String(periodName || '').trim();
+  const clean = cleanSearch(raw);
+
+  // Find all months mentioned; use the last month (end of range, e.g., "28 sep al 4 de octubre")
+  let matchedMonth = -1;
+  let lastPos = -1;
+  MONTH_REGEX_LIST.forEach(({ idx, rx }) => {
+    const globalRx = new RegExp(rx.source, 'gi');
+    let m;
+    while ((m = globalRx.exec(clean)) !== null) {
+      if (m.index >= lastPos) {
+        lastPos = m.index;
+        matchedMonth = idx;
+      }
+    }
+  });
+
+  if (matchedMonth === -1) {
+    const idx = fallbackOrder.indexOf(periodName);
+    return idx >= 0 ? idx : Number.MAX_SAFE_INTEGER;
+  }
+
+  const yearMatch = clean.match(/\b(20\d{2})\b/);
+  const year = yearMatch ? parseInt(yearMatch[1], 10) : 2026;
+
+  const isCierre = clean.includes('cierre');
+  let day = 32;
+  if (!isCierre) {
+    // Extract day numbers (1..31), ignoring 4-digit years
+    const dayMatches = clean.replace(/\b20\d{2}\b/g, '').match(/\b([1-9]|[12]\d|3[01])\b/g);
+    if (dayMatches && dayMatches.length > 0) {
+      day = parseInt(dayMatches[dayMatches.length - 1], 10);
+    }
+  }
+
+  return year * 10000 + (matchedMonth + 1) * 100 + day;
+}
+
+export function sortPeriodsChronologically(periods = [], referenceOrder = []) {
+  return [...periods].sort((a, b) => {
+    const rankA = getPeriodChronoRank(a, referenceOrder);
+    const rankB = getPeriodChronoRank(b, referenceOrder);
+    if (rankA !== rankB) return rankA - rankB;
+    return referenceOrder.indexOf(a) - referenceOrder.indexOf(b);
+  });
+}
+
 /**
  * Extracts first name and last name initials (e.g. "Damaris Burgos" -> "DB")
  */

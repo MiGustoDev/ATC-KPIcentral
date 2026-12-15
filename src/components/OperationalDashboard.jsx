@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
-import { fmtInt, fmtCurrency, fmtPct, getMetricStatus, getInitials, normalizeStoreName, cleanSearch } from '../utils';
+import { fmtInt, fmtCurrency, fmtPct, getMetricStatus, getInitials, normalizeStoreName, cleanSearch, sortPeriodsChronologically } from '../utils';
 import { CHANNELS, CANAL_THEMES } from '../config';
 import { AnimatedCounter } from './AnimatedCounter';
 import { CustomSelect } from './CustomSelect';
@@ -49,6 +49,11 @@ export function OperationalDashboard({
   }, [selectedPeriods, selectedPeriod]);
 
   const isMultiPeriod = activePeriods.length > 1;
+
+  // Chronological order (oldest -> newest) for multi-period comparisons
+  const chronologicalPeriods = useMemo(() => {
+    return sortPeriodsChronologically(activePeriods, availablePeriods);
+  }, [activePeriods, availablePeriods]);
 
   const [selectedCanal, setSelectedCanal] = useState('ALL');
   const [selectedSup, setSelectedSup] = useState('ALL');
@@ -452,9 +457,9 @@ export function OperationalDashboard({
     };
   };
 
-  // Multi-period comparisons
+  // Multi-period comparisons (always ordered chronologically oldest -> newest)
   const comparisonSummaries = useMemo(() => {
-    return activePeriods.map((periodName) => {
+    return chronologicalPeriods.map((periodName) => {
       const pData = datasets[periodName];
       const records = (pData?.records || []).filter((rec) => {
         if (selectedCanal !== 'ALL') {
@@ -483,15 +488,15 @@ export function OperationalDashboard({
         ...kpis
       };
     });
-  }, [activePeriods, datasets, selectedCanal, selectedSup, searchTerm, storeMap, thresholds]);
+  }, [chronologicalPeriods, datasets, selectedCanal, selectedSup, searchTerm, storeMap, thresholds]);
 
   // Store-level comparison across selected periods
   const storeComparisons = useMemo(() => {
-    if (activePeriods.length === 0) return [];
+    if (chronologicalPeriods.length === 0) return [];
 
     const map = new Map();
 
-    activePeriods.forEach((periodName) => {
+    chronologicalPeriods.forEach((periodName) => {
       const pData = datasets[periodName];
       const records = (pData?.records || []).filter((rec) => {
         if (selectedCanal !== 'ALL') {
@@ -544,7 +549,7 @@ export function OperationalDashboard({
       if (storeCmp !== 0) return storeCmp;
       return a.canal.localeCompare(b.canal, 'es', { sensitivity: 'base' });
     });
-  }, [activePeriods, datasets, selectedCanal, selectedSup, searchTerm, storeMap, supervisorMap]);
+  }, [chronologicalPeriods, datasets, selectedCanal, selectedSup, searchTerm, storeMap, supervisorMap]);
 
   const handleSort = (field) => {
     if (sortField === field) {
@@ -565,7 +570,7 @@ export function OperationalDashboard({
         await exportOperationalComparisonPDF({
           periodSummaries: comparisonSummaries,
           storeComparisons,
-          selectedPeriods: activePeriods,
+          selectedPeriods: chronologicalPeriods,
           selectedCanal,
           selectedSup,
           supervisorMap,
@@ -1658,7 +1663,7 @@ export function OperationalDashboard({
                   Comparativa de Rendimiento entre Períodos
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Analizando el comportamiento operativo de <strong className="text-amber-400">{activePeriods.length} períodos seleccionados</strong>: {activePeriods.join(' • ')}
+                  Analizando el comportamiento operativo de <strong className="text-amber-400">{chronologicalPeriods.length} períodos seleccionados</strong>: {chronologicalPeriods.join(' • ')}
                 </p>
               </div>
 
@@ -1688,7 +1693,7 @@ export function OperationalDashboard({
                 Resumen Macro por Período
               </h4>
               <span className="text-xs text-slate-400">
-                Comparativa directa de indicadores clave
+                Comparativa cronológica respecto al período anterior
               </span>
             </div>
 
@@ -1824,7 +1829,7 @@ export function OperationalDashboard({
                     <th className="p-3.5">Canal</th>
                     <th className="p-3.5">Sucursal</th>
                     <th className="p-3.5">Supervisora</th>
-                    {activePeriods.map((p) => (
+                    {chronologicalPeriods.map((p) => (
                       <th key={p} colSpan={3} className="p-3.5 text-center border-l border-slate-800 text-amber-300">
                         {p}
                       </th>
@@ -1832,7 +1837,7 @@ export function OperationalDashboard({
                   </tr>
                   <tr className="border-b border-slate-800/80 bg-slate-950/70 text-[9px] font-bold uppercase tracking-wider text-slate-500">
                     <th colSpan={3}></th>
-                    {activePeriods.map((p) => (
+                    {chronologicalPeriods.map((p) => (
                       <React.Fragment key={`${p}-sub`}>
                         <th className="p-2 text-right border-l border-slate-800">Órdenes</th>
                         <th className="p-2 text-right">Recl. %</th>
@@ -1862,7 +1867,7 @@ export function OperationalDashboard({
                         <td className="p-3.5 font-sans text-slate-300">
                           {sc.supName}
                         </td>
-                        {activePeriods.map((p) => {
+                        {chronologicalPeriods.map((p) => {
                           const pData = sc.periods[p];
                           if (!pData) {
                             return (
